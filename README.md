@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KrishiHaat Client
 
-## Getting Started
+KrishiHaat is a farm-to-home harvest pre-order platform connecting buyers with verified farmer groups in Bangladesh.
 
-First, run the development server:
+## Live Application
+https://krishihaat-client-blush.vercel.app
 
-```bash
+## Technology
+- Next.js 16 and React 19
+- TypeScript
+- Tailwind CSS
+- Better Auth
+- TanStack Query and Axios
+- React Hook Form and Zod
+- Lucide React and Sonner
+
+## Features
+
+### Buyer
+- Browse available harvest batches
+- View crop, district, harvest date and pricing
+- Place harvest orders
+- View order history and payment status
+- Retry pending payments
+
+### Operator
+- Create and manage harvest batches
+- Track harvest quantities
+- Update batch delivery status
+
+### Admin
+- View dashboard statistics
+- Manage buyers and operators
+- Verify operator accounts
+- Manage crop information
+
+### General
+- Responsive user interface
+- Login and registration
+- About and Contact pages
+- Payment status pages
+- Role-based navigation
+
+## Setup
+
+Install dependencies:
+
+npm install
+
+Create a `.env.local` file:
+
+NEXT_PUBLIC_API_URL=http://localhost:5000
+NEXT_PUBLIC_AUTH_URL=http://localhost:5000
+
+## Development
+
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Production Build
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+npm run build
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Lint
 
-## Learn More
+npm run lint
 
-To learn more about Next.js, take a look at the following resources:
+## Backend API
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+https://krishihaat-server-ux2l.onrender.com
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deployment
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+https://krishihaat-client-blush.vercel.app
