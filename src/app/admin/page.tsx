@@ -5,36 +5,44 @@ import Link from "next/link";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-type Operator = {
+type Person = {
   _id: string;
   name: string;
   email: string;
-  role: string;
-  operatorVerified: boolean;
-  createdAt: string;
+  createdAt?: string;
 };
 
 export default function AdminDashboard() {
   const [token, setToken] = useState("");
-  const [operators, setOperators] = useState<Operator[]>([]);
+  const [buyers, setBuyers] = useState<Person[]>([]);
+  const [operators, setOperators] = useState<Person[]>([]);
+  const [activeTab, setActiveTab] = useState<"buyers" | "operators">("buyers");
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const loadOperators = useCallback(async (authToken: string) => {
-    const response = await fetch(`${API}/api/admin/operators/pending`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      cache: "no-store",
-    });
+  const loadData = useCallback(async (authToken: string) => {
+    const headers = { Authorization: `Bearer ${authToken}` };
 
-    const result = await response.json();
+    const [buyerResponse, operatorResponse] = await Promise.all([
+      fetch(`${API}/api/admin/buyers`, { headers, cache: "no-store" }),
+      fetch(`${API}/api/admin/operators/pending`, { headers, cache: "no-store" }),
+    ]);
 
-    if (!response.ok || !result.success) {
-      throw new Error(result.message || "Could not load pending operators.");
+    const buyerResult = await buyerResponse.json();
+    const operatorResult = await operatorResponse.json();
+
+    if (!buyerResponse.ok || !buyerResult.success) {
+      throw new Error(buyerResult.message || "Could not load buyers.");
     }
 
-    setOperators(Array.isArray(result.data) ? result.data : []);
+    if (!operatorResponse.ok || !operatorResult.success) {
+      throw new Error(operatorResult.message || "Could not load pending operators.");
+    }
+
+    setBuyers(Array.isArray(buyerResult.data) ? buyerResult.data : []);
+    setOperators(Array.isArray(operatorResult.data) ? operatorResult.data : []);
   }, []);
 
   useEffect(() => {
@@ -49,13 +57,10 @@ export default function AdminDashboard() {
         }
 
         const result = await response.json();
-
-        if (!result.token) {
-          throw new Error("Authentication token unavailable.");
-        }
+        if (!result.token) throw new Error("Authentication token unavailable.");
 
         setToken(result.token);
-        await loadOperators(result.token);
+        await loadData(result.token);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Dashboard could not load.");
       } finally {
@@ -64,41 +69,37 @@ export default function AdminDashboard() {
     }
 
     initialize();
-  }, [loadOperators]);
+  }, [loadData]);
 
-  async function approveOperator(operator: Operator) {
-    const confirmed = window.confirm(
-      `Verify ${operator.name} as a KrishiHaat operator?`
-    );
+  async function performAction(person: Person, action: "assign" | "approve") {
+    const label = action === "assign" ? "assign as an operator" : "verify this operator";
 
-    if (!confirmed) return;
+    if (!window.confirm(`Are you sure you want to ${label}: ${person.name}?`)) return;
 
-    setActionId(operator._id);
+    setActionId(person._id);
     setError("");
     setMessage("");
 
     try {
-      const response = await fetch(
-        `${API}/api/admin/operators/${operator._id}/approve`,
-        {
-          method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
+      const endpoint = action === "assign"
+        ? `${API}/api/admin/operators/${person._id}/assign`
+        : `${API}/api/admin/operators/${person._id}/approve`;
+
+      const response = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      });
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Operator approval failed.");
+        throw new Error(result.message || "Action failed.");
       }
 
-      setMessage(`${operator.name} has been verified successfully.`);
-      await loadOperators(token);
+      setMessage(result.message || "Action completed successfully.");
+      await loadData(token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Approval failed.");
+      setError(err instanceof Error ? err.message : "Action failed.");
     } finally {
       setActionId("");
     }
@@ -119,11 +120,9 @@ export default function AdminDashboard() {
 
       <section className="mx-auto max-w-7xl px-5 py-10">
         <p className="font-semibold text-green-700">ADMINISTRATION</p>
-        <h1 className="mt-2 text-3xl font-extrabold text-gray-900">
-          Admin Dashboard
-        </h1>
+        <h1 className="mt-2 text-3xl font-extrabold text-gray-900">Admin Dashboard</h1>
         <p className="mt-2 text-gray-600">
-          Review operator applications and manage platform verification.
+          Manage buyers and verify operators across the platform.
         </p>
 
         {error && (
@@ -138,81 +137,135 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          <div className="rounded-xl bg-white p-6 shadow-sm">
+            <p className="text-sm text-gray-500">Registered buyers</p>
+            <p className="mt-2 text-3xl font-bold text-gray-900">{buyers.length}</p>
+          </div>
+          <div className="rounded-xl bg-white p-6 shadow-sm">
+            <p className="text-sm text-gray-500">Pending operators</p>
+            <p className="mt-2 text-3xl font-bold text-amber-700">{operators.length}</p>
+          </div>
+        </div>
+
+        <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap gap-3 border-b border-gray-100 pb-5">
+            <button
+              onClick={() => setActiveTab("buyers")}
+              className={`rounded-lg px-5 py-3 text-sm font-semibold ${
+                activeTab === "buyers"
+                  ? "bg-green-700 text-white"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}
+            >
+              Buyer Management ({buyers.length})
+            </button>
+            <button
+              onClick={() => setActiveTab("operators")}
+              className={`rounded-lg px-5 py-3 text-sm font-semibold ${
+                activeTab === "operators"
+                  ? "bg-green-700 text-white"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}
+            >
+              Pending Operators ({operators.length})
+            </button>
+          </div>
+
+          {loading && <p className="py-12 text-center text-gray-500">Loading admin data...</p>}
+
+          {!loading && activeTab === "buyers" && (
+            <div className="mt-5">
+              <h2 className="text-xl font-bold text-gray-900">Registered Buyers</h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Assign a buyer to the operator role. Admin verification will still be required.
+              </p>
+
+              {buyers.length === 0 ? (
+                <p className="py-12 text-center text-gray-500">No buyers found.</p>
+              ) : (
+                <div className="mt-5 overflow-x-auto">
+                  <table className="w-full min-w-[600px] text-left">
+                    <thead>
+                      <tr className="border-b border-gray-200 text-sm text-gray-500">
+                        <th className="px-4 py-3">Name</th>
+                        <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3">Registered</th>
+                        <th className="px-4 py-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {buyers.map((buyer) => (
+                        <tr key={buyer._id} className="border-b border-gray-100 last:border-0">
+                          <td className="px-4 py-4 font-semibold text-gray-900">{buyer.name}</td>
+                          <td className="px-4 py-4 text-sm text-gray-600">{buyer.email}</td>
+                          <td className="px-4 py-4 text-sm text-gray-600">
+                            {buyer.createdAt ? new Date(buyer.createdAt).toLocaleDateString() : "N/A"}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <button
+                              onClick={() => performAction(buyer, "assign")}
+                              disabled={actionId === buyer._id}
+                              className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
+                            >
+                              {actionId === buyer._id ? "Assigning..." : "Assign Operator"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!loading && activeTab === "operators" && (
+            <div className="mt-5">
               <h2 className="text-xl font-bold text-gray-900">Pending Operators</h2>
               <p className="mt-1 text-sm text-gray-500">
                 Verify operators before they can publish harvest batches.
               </p>
-            </div>
 
-            <span className="rounded-full bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800">
-              {operators.length} Pending
-            </span>
-          </div>
-
-          {loading && (
-            <p className="py-12 text-center text-gray-500">Loading operators...</p>
-          )}
-
-          {!loading && !error && operators.length === 0 && (
-            <div className="mt-6 rounded-xl border border-dashed border-green-200 bg-green-50/50 p-10 text-center">
-              <h3 className="font-bold text-gray-800">No pending applications</h3>
-              <p className="mt-2 text-sm text-gray-500">
-                All operator applications have been reviewed.
-              </p>
-            </div>
-          )}
-
-          {!loading && operators.length > 0 && (
-            <div className="mt-6 overflow-x-auto">
-              <table className="w-full min-w-[650px] text-left">
-                <thead>
-                  <tr className="border-b border-gray-200 text-sm text-gray-500">
-                    <th className="px-4 py-3 font-semibold">Operator</th>
-                    <th className="px-4 py-3 font-semibold">Email</th>
-                    <th className="px-4 py-3 font-semibold">Applied</th>
-                    <th className="px-4 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 text-right font-semibold">Action</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {operators.map((operator) => (
-                    <tr key={operator._id} className="border-b border-gray-100 last:border-0">
-                      <td className="px-4 py-4 font-semibold text-gray-900">
-                        {operator.name}
-                      </td>
-                      <td className="px-4 py-4 text-sm text-gray-600">
-                        {operator.email}
-                      </td>
-                      <td className="px-4 py-4 text-sm text-gray-600">
-                        {operator.createdAt
-                          ? new Date(operator.createdAt).toLocaleDateString()
-                          : "N/A"}
-                      </td>
-                      <td className="px-4 py-4">
-                        <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
-                          Pending
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 text-right">
-                        <button
-                          onClick={() => approveOperator(operator)}
-                          disabled={actionId === operator._id}
-                          className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
-                        >
-                          {actionId === operator._id ? "Approving..." : "Verify Operator"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {operators.length === 0 ? (
+                <p className="py-12 text-center text-gray-500">No pending applications.</p>
+              ) : (
+                <div className="mt-5 overflow-x-auto">
+                  <table className="w-full min-w-[600px] text-left">
+                    <thead>
+                      <tr className="border-b border-gray-200 text-sm text-gray-500">
+                        <th className="px-4 py-3">Name</th>
+                        <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3">Applied</th>
+                        <th className="px-4 py-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {operators.map((operator) => (
+                        <tr key={operator._id} className="border-b border-gray-100 last:border-0">
+                          <td className="px-4 py-4 font-semibold text-gray-900">{operator.name}</td>
+                          <td className="px-4 py-4 text-sm text-gray-600">{operator.email}</td>
+                          <td className="px-4 py-4 text-sm text-gray-600">
+                            {operator.createdAt ? new Date(operator.createdAt).toLocaleDateString() : "N/A"}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <button
+                              onClick={() => performAction(operator, "approve")}
+                              disabled={actionId === operator._id}
+                              className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
+                            >
+                              {actionId === operator._id ? "Approving..." : "Verify Operator"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
-        </div>
+        </section>
       </section>
     </main>
   );
