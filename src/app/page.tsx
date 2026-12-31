@@ -1,4 +1,8 @@
-﻿import Link from "next/link";
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { authClient } from "../lib/auth-client";
 import {
   ArrowRight,
   Leaf,
@@ -60,7 +64,26 @@ const harvests = [
 ];
 
 export default function Home() {
-  return (
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
+  const user = session?.user as
+    | { role?: string; name?: string }
+    | undefined;
+
+  async function handleLogout() {
+    await authClient.signOut();
+    router.push("/login");
+    router.refresh();
+  }
+
+  const dashboardHref =
+    user?.role === "admin"
+      ? "/admin"
+      : user?.role === "operator"
+        ? "/operator"
+        : user?.role === "user" ? "/orders" : "/batches";
+return (
     <main className="min-h-screen bg-[#fbfcf8] text-[#183b2b]">
       <nav className="sticky top-0 z-50 border-b border-green-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
@@ -79,12 +102,39 @@ export default function Home() {
           </div>
 
           <div className="flex items-center gap-3">
-            <Link href="/login" className="hidden rounded-xl px-4 py-2.5 text-sm font-bold text-green-800 transition hover:bg-green-50 sm:block">
-              Log In
-            </Link>
-            <Link href="/register" className="rounded-xl bg-green-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-800">
-              Get Started
-            </Link>
+            {isPending ? (
+              <span className="text-sm text-gray-500">Loading...</span>
+            ) : session ? (
+              <>
+                <Link
+                  href={dashboardHref}
+                  className="rounded-xl px-4 py-2.5 text-sm font-bold text-green-800 transition hover:bg-green-50"
+                >
+                  {user?.role === "user" ? "My Orders" : "Dashboard"}
+                </Link>
+                <button
+                  onClick={handleLogout}
+                  className="rounded-xl bg-green-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-800"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="hidden rounded-xl px-4 py-2.5 text-sm font-bold text-green-800 transition hover:bg-green-50 sm:block"
+                >
+                  Log In
+                </Link>
+                <Link
+                  href="/register"
+                  className="rounded-xl bg-green-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-800"
+                >
+                  Get Started
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </nav>
@@ -262,3 +312,5 @@ export default function Home() {
     </main>
   );
 }
+
+
