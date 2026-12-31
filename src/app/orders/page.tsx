@@ -26,6 +26,8 @@ export default function BuyerOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [paymentError, setPaymentError] = useState("");
+  const [busyOrderId, setBusyOrderId] = useState("");
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -71,6 +73,65 @@ export default function BuyerOrdersPage() {
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
+
+  const handlePayment = async (orderId: string) => {
+    if (busyOrderId) return;
+
+    setBusyOrderId(orderId);
+    setPaymentError("");
+
+    try {
+      const authResponse = await fetch(`${API}/api/auth/token`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!authResponse.ok) {
+        throw new Error("Please login again to continue payment.");
+      }
+
+      const authData = await authResponse.json();
+      if (!authData.token) throw new Error("Login session unavailable.");
+
+      const response = await fetch(
+        `${API}/api/payments/${orderId}/initiate`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${authData.token}`,
+          },
+        }
+      );
+
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Payment initiation failed.");
+      }
+
+      const gatewayUrl = result.data?.gatewayUrl;
+      if (!gatewayUrl) throw new Error("Payment checkout URL was not returned.");
+
+      const parsedUrl = new URL(gatewayUrl);
+      const allowedHosts = [
+        "sandbox.sslcommerz.com",
+        "securepay.sslcommerz.com",
+      ];
+
+      if (
+        parsedUrl.protocol !== "https:" ||
+        !allowedHosts.includes(parsedUrl.hostname)
+      ) {
+        throw new Error("Invalid payment gateway URL.");
+      }
+
+      window.location.assign(parsedUrl.toString());
+    } catch (err) {
+      setPaymentError(
+        err instanceof Error ? err.message : "Payment could not be started."
+      );
+      setBusyOrderId("");
+    }
+  };
 
   const paidOrders = orders.filter(
     (order) => order.paymentStatus === "paid"
@@ -207,9 +268,27 @@ export default function BuyerOrdersPage() {
                   </div>
                 </div>
 
-                <p className="mt-4 break-all text-xs text-gray-400">
-                  Order ID: {order._id}
-                </p>
+                {paymentError && busyOrderId === "" && (
+                  <p className="mt-3 text-sm text-red-600">{paymentError}</p>
+                )}
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="break-all text-xs text-gray-400">
+                    Order ID: {order._id}
+                  </p>
+
+                  {order.status === "pending" && order.paymentStatus === "pending" && (
+                    <button
+                      onClick={() => void handlePayment(order._id)}
+                      disabled={Boolean(busyOrderId)}
+                      className="rounded-xl bg-green-700 px-5 py-3 font-bold text-white hover:bg-green-800 disabled:opacity-50"
+                    >
+                      {busyOrderId === order._id
+                        ? "Connecting to payment..."
+                        : "Pay Now / Retry Payment"}
+                    </button>
+                  )}
+                </div>
               </article>
             ))}
           </div>
