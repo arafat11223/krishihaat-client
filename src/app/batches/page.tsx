@@ -16,24 +16,29 @@ type Batch = {
   status: string;
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 export default function BatchesPage() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [selected, setSelected] = useState<Batch | null>(null);
+  const [quantity, setQuantity] = useState("5");
+  const [ordering, setOrdering] = useState(false);
+  const [orderError, setOrderError] = useState("");
 
   useEffect(() => {
     async function loadBatches() {
       try {
-        const response = await fetch(`${API_URL}/api/batches`);
-        if (!response.ok) throw new Error("Could not load harvest batches.");
-
+        const response = await fetch(`${API}/api/batches`);
         const result = await response.json();
+
+        if (!response.ok) throw new Error(result.message || "Could not load batches.");
+
         const items = Array.isArray(result)
           ? result
-          : result.batches ?? result.data?.batches ?? result.data ?? result.results ?? [];
+          : result.data?.batches ?? result.data ?? result.batches ?? [];
 
         setBatches(Array.isArray(items) ? items : []);
       } catch (err) {
@@ -52,6 +57,97 @@ export default function BatchesPage() {
       `${batch.title} ${batch.district}`.toLowerCase().includes(query)
     );
   }, [batches, search]);
+
+  const quantityNumber = Number(quantity);
+  const validQuantity =
+    Number.isFinite(quantityNumber) &&
+    quantityNumber >= (selected?.minimumOrderKg ?? 1) &&
+    quantityNumber <= (selected?.availableKg ?? 0);
+
+  const subtotal = selected ? quantityNumber * selected.pricePerKg : 0;
+  const total = selected ? subtotal + selected.deliveryCharge : 0;
+
+  async function handleOrder() {
+    if (!selected || !validQuantity) return;
+
+    setOrdering(true);
+    setOrderError("");
+
+    try {
+      const tokenResponse = await fetch(`${API}/api/auth/token`, {
+        method: "GET",
+        credentials: "include",
+      });
+
+      if (!tokenResponse.ok) {
+        throw new Error("Please login first to place an order.");
+      }
+
+      const tokenData = await tokenResponse.json();
+      const token = tokenData.token;
+
+      if (!token) throw new Error("Authentication token unavailable. Please login again.");
+
+      const orderResponse = await fetch(`${API}/api/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          batchId: selected._id,
+          quantityKg: quantityNumber,
+        }),
+      });
+
+      const orderResult = await orderResponse.json();
+
+      if (!orderResponse.ok || !orderResult.success) {
+        throw new Error(orderResult.message || "Order creation failed.");
+      }
+
+      const orderId = orderResult.data?._id || orderResult.data?.id;
+      if (!orderId) throw new Error("Order created but order ID was not returned.");
+
+      const paymentResponse = await fetch(
+        `${API}/api/payments/${orderId}/initiate`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+
+      const paymentResult = await paymentResponse.json();
+
+      if (!paymentResponse.ok || !paymentResult.success) {
+        throw new Error(paymentResult.message || "Payment initiation failed.");
+      }
+
+      const gatewayUrl =
+        paymentResult.data?.GatewayPageURL ||
+        paymentResult.data?.gatewayPageURL ||
+        paymentResult.data?.gatewayUrl;
+
+      if (!gatewayUrl) {
+        throw new Error("Payment session created, but checkout URL was not returned.");
+      }
+
+      const parsedUrl = new URL(gatewayUrl);
+      const allowedHosts = [
+        "sandbox.sslcommerz.com",
+        "securepay.sslcommerz.com",
+      ];
+
+      if (parsedUrl.protocol !== "https:" || !allowedHosts.includes(parsedUrl.hostname)) {
+        throw new Error("Invalid payment gateway URL.");
+      }
+
+      window.location.assign(parsedUrl.toString());
+    } catch (err) {
+      setOrderError(err instanceof Error ? err.message : "Order could not be completed.");
+      setOrdering(false);
+    }
+  }
 
   return (
     <main className="min-h-screen bg-[#f6f9f3]">
@@ -84,9 +180,7 @@ export default function BatchesPage() {
         {loading && <p className="py-12 text-center text-gray-500">Loading fresh harvests...</p>}
 
         {!loading && error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">
-            {error} Make sure the backend server is running on port 5000.
-          </div>
+          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">{error}</div>
         )}
 
         {!loading && !error && filtered.length === 0 && (
@@ -108,28 +202,24 @@ export default function BatchesPage() {
                     <p className="mt-2 text-sm text-green-100">{batch.district}</p>
                   </div>
                   <div className="space-y-3 p-6">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Price per kg</span>
-                      <strong className="text-green-700">৳{batch.pricePerKg}</strong>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Available quantity</span>
-                      <strong>{batch.availableKg} kg</strong>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Minimum order</span>
-                      <strong>{batch.minimumOrderKg} kg</strong>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Delivery charge</span>
-                      <strong>৳{batch.deliveryCharge}</strong>
-                    </div>
+                    <div className="flex justify-between text-sm"><span className="text-gray-500">Price per kg</span><strong className="text-green-700">৳{batch.pricePerKg}</strong></div>
+                    <div className="flex justify-between text-sm"><span className="text-gray-500">Available</span><strong>{batch.availableKg} kg</strong></div>
+                    <div className="flex justify-between text-sm"><span className="text-gray-500">Minimum order</span><strong>{batch.minimumOrderKg} kg</strong></div>
+                    <div className="flex justify-between text-sm"><span className="text-gray-500">Delivery charge</span><strong>৳{batch.deliveryCharge}</strong></div>
                     <div className="border-t border-gray-100 pt-4 text-sm text-gray-500">
                       Harvest date: {new Date(batch.harvestDate).toLocaleDateString()}
                     </div>
-                    <Link href="/login" className="block rounded-lg bg-green-700 py-3 text-center font-semibold text-white hover:bg-green-800">
-                      Login to Order
-                    </Link>
+                    <button
+                      onClick={() => {
+                        setSelected(batch);
+                        setQuantity(String(batch.minimumOrderKg));
+                        setOrderError("");
+                      }}
+                      disabled={batch.status !== "open" || batch.availableKg <= 0}
+                      className="w-full rounded-lg bg-green-700 py-3 text-center font-semibold text-white hover:bg-green-800 disabled:bg-gray-400"
+                    >
+                      Order Now
+                    </button>
                   </div>
                 </article>
               ))}
@@ -137,6 +227,52 @@ export default function BatchesPage() {
           </>
         )}
       </section>
+
+      {selected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+          <div className="my-auto w-full max-w-md rounded-2xl bg-white p-7 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-bold text-gray-900">Order Harvest</h2>
+              <button onClick={() => setSelected(null)} className="text-2xl text-gray-500" aria-label="Close">×</button>
+            </div>
+
+            <p className="mt-2 font-semibold text-green-700">{selected.title} — {selected.district}</p>
+
+            <label className="mt-6 block text-sm font-semibold text-gray-700">Quantity (kg)</label>
+            <input
+              type="number"
+              min={selected.minimumOrderKg}
+              max={selected.availableKg}
+              step="1"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+              className="mt-2 w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-green-600"
+            />
+
+            <p className="mt-2 text-xs text-gray-500">
+              Minimum: {selected.minimumOrderKg} kg · Available: {selected.availableKg} kg
+            </p>
+
+            <div className="mt-6 space-y-3 rounded-xl bg-gray-50 p-4 text-sm">
+              <div className="flex justify-between"><span>Subtotal</span><strong>৳{validQuantity ? subtotal.toFixed(2) : "—"}</strong></div>
+              <div className="flex justify-between"><span>Delivery charge</span><strong>৳{selected.deliveryCharge}</strong></div>
+              <div className="flex justify-between border-t pt-3 text-base"><strong>Total</strong><strong className="text-green-700">৳{validQuantity ? total.toFixed(2) : "—"}</strong></div>
+            </div>
+
+            {!validQuantity && <p className="mt-3 text-sm text-red-600">Enter a quantity within the available range.</p>}
+            {orderError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{orderError}</p>}
+
+            <button
+              onClick={handleOrder}
+              disabled={!validQuantity || ordering}
+              className="mt-5 w-full rounded-lg bg-green-700 py-3 font-semibold text-white hover:bg-green-800 disabled:opacity-50"
+            >
+              {ordering ? "Processing..." : "Continue to Payment"}
+            </button>
+            <button onClick={() => setSelected(null)} className="mt-3 w-full py-2 text-sm text-gray-500">Cancel</button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
