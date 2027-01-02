@@ -73,7 +73,7 @@ export default function AssistantPage() {
       <div className="mx-auto flex min-h-[85vh] max-w-4xl flex-col">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-green-700">KRISHIHAAT AI</p>
+            <p className="text-sm font-semibold text-green-700">KRISHIHAAT MARKETPLACE</p>
             <h1 className="mt-1 text-3xl font-bold">Harvest Assistant</h1>
             <p className="mt-2 text-sm text-slate-500">
               Ask about crops, harvests, prices and available batches.
@@ -94,7 +94,7 @@ export default function AssistantPage() {
             </div>
             <div>
               <h2 className="font-semibold">KrishiHaat Assistant</h2>
-              <p className="text-xs text-green-700">Marketplace-aware AI assistant</p>
+              <p className="text-xs text-green-700">Live marketplace data assistant</p>
             </div>
           </div>
 
@@ -119,7 +119,7 @@ export default function AssistantPage() {
             {loading && (
               <div className="flex justify-start">
                 <div className="rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500">
-                  Assistant is thinking...
+                  Checking marketplace data...
                 </div>
               </div>
             )}
@@ -178,3 +178,4 @@ export default function AssistantPage() {
     </main>
   );
 }
+
