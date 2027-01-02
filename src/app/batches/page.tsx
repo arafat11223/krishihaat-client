@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
+type Crop = { _id: string; name: string };
+
 type Batch = {
   _id: string;
   title: string;
@@ -29,6 +31,22 @@ export default function BatchesPage() {
     const value = Number(new URLSearchParams(window.location.search).get("page"));
     return Number.isInteger(value) && value > 0 ? value : 1;
   });
+  const [district, setDistrict] = useState(() =>
+    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("district") || ""
+  );
+  const [cropId, setCropId] = useState(() =>
+    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("cropId") || ""
+  );
+  const [minPrice, setMinPrice] = useState(() =>
+    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("minPrice") || ""
+  );
+  const [maxPrice, setMaxPrice] = useState(() =>
+    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("maxPrice") || ""
+  );
+  const [sort, setSort] = useState(() =>
+    typeof window === "undefined" ? "newest" : new URLSearchParams(window.location.search).get("sort") || "newest"
+  );
+  const [crops, setCrops] = useState<Crop[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -41,6 +59,27 @@ export default function BatchesPage() {
   useEffect(() => {
     let active = true;
 
+    fetch(`${API}/api/crops`)
+      .then((response) => response.json())
+      .then((result) => {
+        if (!active) return;
+        const items = Array.isArray(result.data)
+          ? result.data
+          : result.data?.crops ?? [];
+        setCrops(items);
+      })
+      .catch(() => {
+        if (active) setCrops([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
     async function loadBatches() {
       setLoading(true);
       setError("");
@@ -49,8 +88,13 @@ export default function BatchesPage() {
         const params = new URLSearchParams({
           page: String(page),
           search: search.trim(),
-          sort: "newest"
+          sort
         });
+
+        if (district.trim()) params.set("district", district.trim());
+        if (cropId) params.set("cropId", cropId);
+        if (minPrice !== "") params.set("minPrice", minPrice);
+        if (maxPrice !== "") params.set("maxPrice", maxPrice);
 
         const response = await fetch(`${API}/api/batches?${params.toString()}`);
         const result = await response.json();
@@ -75,6 +119,22 @@ export default function BatchesPage() {
           url.searchParams.delete("search");
         }
 
+        const filters: Record<string, string> = {
+          district: district.trim(),
+          cropId,
+          minPrice,
+          maxPrice,
+          sort
+        };
+
+        Object.entries(filters).forEach(([key, value]) => {
+          if (value && !(key === "sort" && value === "newest")) {
+            url.searchParams.set(key, value);
+          } else {
+            url.searchParams.delete(key);
+          }
+        });
+
         url.searchParams.set("page", String(page));
         window.history.replaceState({}, "", url.toString());
       } catch (err) {
@@ -91,7 +151,7 @@ export default function BatchesPage() {
     return () => {
       active = false;
     };
-  }, [search, page]);
+  }, [search, district, cropId, minPrice, maxPrice, sort, page]);
 
   const quantityNumber = Number(quantity);
 
@@ -225,7 +285,7 @@ export default function BatchesPage() {
           </p>
         </div>
 
-        <div className="mb-8 max-w-xl">
+        <div className="mb-8 grid gap-4 rounded-2xl border border-green-100 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
           <input
             value={search}
             onChange={(event) => {
@@ -233,8 +293,86 @@ export default function BatchesPage() {
               setPage(1);
             }}
             placeholder="Search by crop or district..."
-            className="w-full rounded-xl border border-gray-300 bg-white px-5 py-4 outline-none focus:border-green-600"
+            className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-green-600"
           />
+
+          <input
+            value={district}
+            onChange={(event) => {
+              setDistrict(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Filter by district"
+            className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-green-600"
+          />
+
+          <select
+            value={cropId}
+            onChange={(event) => {
+              setCropId(event.target.value);
+              setPage(1);
+            }}
+            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3"
+          >
+            <option value="">All crops</option>
+            {crops.map((crop) => (
+              <option key={crop._id} value={crop._id}>{crop.name}</option>
+            ))}
+          </select>
+
+          <input
+            type="number"
+            min="0"
+            value={minPrice}
+            onChange={(event) => {
+              setMinPrice(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Minimum price (৳/kg)"
+            className="w-full rounded-lg border border-gray-300 px-4 py-3"
+          />
+
+          <input
+            type="number"
+            min="0"
+            value={maxPrice}
+            onChange={(event) => {
+              setMaxPrice(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Maximum price (৳/kg)"
+            className="w-full rounded-lg border border-gray-300 px-4 py-3"
+          />
+
+          <select
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value);
+              setPage(1);
+            }}
+            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3"
+          >
+            <option value="newest">Newest first</option>
+            <option value="harvestDate">Harvest date</option>
+            <option value="priceLow">Price: Low to High</option>
+            <option value="priceHigh">Price: High to Low</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setDistrict("");
+              setCropId("");
+              setMinPrice("");
+              setMaxPrice("");
+              setSort("newest");
+              setPage(1);
+            }}
+            className="rounded-lg border border-green-200 px-4 py-3 font-semibold text-green-700 hover:bg-green-50 sm:col-span-2 lg:col-span-3"
+          >
+            Clear all filters
+          </button>
         </div>
 
         {loading && (
@@ -446,3 +584,4 @@ export default function BatchesPage() {
     </main>
   );
 }
+
