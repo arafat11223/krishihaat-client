@@ -267,6 +267,9 @@ export default function BatchesPage() {
             <Link href="/" className="text-gray-600 hover:text-green-700">
               Home
             </Link>
+            <Link href="/assistant" className="text-green-700 hover:text-green-800">
+              Harvest Assistant
+            </Link>
             <Link href="/login" className="text-green-700">
               Login
             </Link>
@@ -584,4 +587,5 @@ export default function BatchesPage() {
     </main>
   );
 }
+
 
